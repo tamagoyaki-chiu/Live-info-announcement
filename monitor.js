@@ -103,7 +103,11 @@ async function main() {
       console.log(`${site.name}: ${items.length} 則，新的 ${fresh.length} 則`);
     } catch (e) {
       failed = true;
-      console.error(`${site.name}: 失敗 - ${e.message}`);
+      // fetch 失敗時真正的原因（逾時、連線被拒等）在 e.cause 裡
+      const reason = e.cause ? `${e.message} (${e.cause.code || e.cause.message})` : e.message;
+      console.error(`${site.name}: 失敗 - ${reason}`);
+      // 顯示在 GitHub 執行頁面的 Annotations，不用打開完整紀錄也看得到
+      if (process.env.GITHUB_ACTIONS) console.log(`::error title=${site.name} 抓取失敗::${reason}`);
     }
   }
 
