@@ -68,13 +68,21 @@ async function notify(text) {
   if (DRY_RUN) { console.log('[dry-run]', text.replace(/\n/g, ' | ')); return; }
   const webhook = process.env.GOOGLE_CHAT_WEBHOOK;
   if (!webhook) throw new Error('GOOGLE_CHAT_WEBHOOK is not set');
-  const res = await fetch(webhook, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json; charset=UTF-8' },
-    body: JSON.stringify({ text }),
-  });
-  if (!res.ok) throw new Error(`Google Chat HTTP ${res.status}: ${await res.text()}`);
+  // Google Chat webhook 每個 Space 大約每秒只收 1 則，連發會回 429，所以每則間隔並在 429 時退避重試
+  for (let attempt = 0; ; attempt++) {
+    await sleep(attempt === 0 ? 1500 : 10_000 * 2 ** (attempt - 1));
+    const res = await fetch(webhook, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+      body: JSON.stringify({ text }),
+    });
+    if (res.ok) return;
+    if (res.status !== 429 || attempt >= 4) throw new Error(`Google Chat HTTP ${res.status}: ${await res.text()}`);
+    console.log(`Google Chat 429，第 ${attempt + 1} 次重試`);
+  }
 }
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function main() {
   const state = fs.existsSync(STATE_FILE) ? JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')) : {};
