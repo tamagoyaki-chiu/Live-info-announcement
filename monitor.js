@@ -102,12 +102,26 @@ async function main() {
         continue;
       }
 
-      const fresh = items.filter((i) => !seen.includes(i.id)).reverse(); // 舊的先發
-      for (const item of fresh) {
-        await notify(`這是來自 ${site.name} 的公告\n*${item.title}*\n${item.url}`);
-        seen.unshift(item.id);
+      const fresh = items.filter((i) => !seen.includes(i.id)).reverse(); // 舊的在前
+      // 同一個網站的新公告合併成一則；超過 Google Chat 4096 字上限時才分成多則
+      const header = `這是來自 ${site.name} 的公告`;
+      let batch = [];
+      let length = header.length;
+      const flush = async () => {
+        if (!batch.length) return;
+        await notify([header, ...batch.map((i) => `*${i.title}*\n${i.url}`)].join('\n\n'));
+        seen.unshift(...batch.map((i) => i.id).reverse());
         state[site.name] = seen.slice(0, MAX_SEEN);
+        batch = [];
+        length = header.length;
+      };
+      for (const item of fresh) {
+        const entry = item.title.length + item.url.length + 6;
+        if (length + entry > 3800) await flush();
+        batch.push(item);
+        length += entry;
       }
+      await flush();
       console.log(`${site.name}: ${items.length} 則，新的 ${fresh.length} 則`);
     } catch (e) {
       failed = true;
